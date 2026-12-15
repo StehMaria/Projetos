@@ -19,7 +19,7 @@ O projeto conecta toda a hierarquia de paralelismo em um único código-base rea
 
 ## Frente 1 — Paralelização Intra-Nó (`layernorm_forward`)
 
-### Estratégias Implementadas (`ambiente-fase-1/Fase_1/codigos/`)
+### Estratégias Implementadas (`ambiente-fase-1/codigos/`)
 
 1. **OpenMP (`layernorm_openmp.c`):** aplica `#pragma omp parallel for collapse(2) schedule(static)` sobre os laços $(B, T)$, gerando 512 tarefas independentes sem necessidade de `atomic`/`critical`, mantendo os laços de canais $C$ sequenciais para preservar a ordem das somas em ponto flutuante.
 2. **CUDA V1 (`layernorm_cuda_v1.cu`):** 1 thread por token (`row = blockIdx.x * blockDim.x + threadIdx.x`), lançando 4 blocos de 128 threads; cada thread percorre todos os 768 canais com *stride* de 3.072 bytes (acesso não coalescido e baixa ocupação de SMs).
@@ -41,7 +41,7 @@ O projeto conecta toda a hierarquia de paralelismo em um único código-base rea
 
 *Todas as 15 comparações numéricas (`out`, `mean`, `rstd`) foram aprovadas; na CUDA V2, os desvios residuais (`out`: `1,43e-6`, `mean`: `2,83e-7`, `rstd`: `9,54e-7`) decorrem da alteração na ordem das somas em ponto flutuante na redução em árvore.*
 
-![Comparação CUDA V1 vs V2](ambiente-fase-1/Fase_1/resultados/comparacao_cuda.png)
+![Comparação CUDA V1 vs V2](ambiente-fase-1/resultados/comparacao_cuda.png)
 
 ---
 
@@ -127,22 +127,21 @@ Paralelização Intra-Nó e Multi-GPU no llm.c/
 ├── .gitignore
 ├── README.md
 ├── ambiente-fase-1/
-│   └── Fase_1/                                   # Frente 1: OpenMP e CUDA (layernorm_forward)
-│       ├── README.md                             # Resumo técnico da Fase 1
-│       ├── Fase1_llmc.ipynb                      # Notebook reproduzível completo (Colab T4)
-│       ├── codigos/
-│       │   ├── layernorm_original.c              # Referência sequencial extraída de train_gpt2.c
-│       │   ├── layernorm_openmp.c                # Versão OpenMP (collapse(2), schedule(static))
-│       │   ├── layernorm_cuda_v1.cu              # CUDA V1 (1 thread/token)
-│       │   ├── layernorm_cuda_v2.cu              # CUDA V2 (1 bloco/token, __shared__, árvore)
-│       │   └── benchmark_cuda.cu                 # Benchmark alternado V1 vs. V2 (cudaEventRecord)
-│       ├── documentacao/
-│       │   └── Documentação - Testes Fase 1.docx # Relatório técnico detalhado da Fase 1
-│       └── resultados/
-│           ├── comparacao_cuda.png               # Gráfico comparativo CUDA V1 vs. V2 (28,12×)
-│           ├── resultados_openmp.csv             # Tempos e speedup OpenMP (1, 2 e 4 threads)
-│           ├── resultados_cuda.csv               # Tempos das 5 rodadas CUDA V1 e V2
-│           └── validacao_numerica.csv            # Erros máximos (out, mean, rstd)
+│   └── README.md                             # Resumo técnico da Fase 1
+│   ├── Fase1_llmc.ipynb                      # Notebook reproduzível completo (Colab T4)
+│   ├── codigos/
+│   │   ├── layernorm_original.c              # Referência sequencial extraída de train_gpt2.c
+│   │   ├── layernorm_openmp.c                # Versão OpenMP (collapse(2), schedule(static))
+│   │   ├── layernorm_cuda_v1.cu              # CUDA V1 (1 thread/token)
+│   │   ├── layernorm_cuda_v2.cu              # CUDA V2 (1 bloco/token, __shared__, árvore)
+│   │   └── benchmark_cuda.cu                 # Benchmark alternado V1 vs. V2 (cudaEventRecord)
+│   ├── documentacao/
+│   │   └── Documentação - Testes Fase 1.docx # Relatório técnico detalhado da Fase 1
+│   └── resultados/
+│       ├── comparacao_cuda.png               # Gráfico comparativo CUDA V1 vs. V2 (28,12×)
+│       ├── resultados_openmp.csv             # Tempos e speedup OpenMP (1, 2 e 4 threads)
+│       ├── resultados_cuda.csv               # Tempos das 5 rodadas CUDA V1 e V2
+│       └── validacao_numerica.csv            # Erros máximos (out, mean, rstd)
 ├── ambiente-kaggle-fase-2/                       # Frente 2: MPI-3 RMA GPU-Direct (2× Tesla T4)
 │   ├── ppd-notebook.ipynb                        # Pipeline reproduzível completo no Kaggle
 │   ├── src/
