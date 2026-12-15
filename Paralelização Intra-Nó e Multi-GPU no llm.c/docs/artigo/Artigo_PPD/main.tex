@@ -8,50 +8,58 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{enumitem}
+\usepackage{placeins}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 
 \setlist[itemize]{label=-, leftmargin=*}
 \setlist[enumerate]{leftmargin=*}
 
-% Encontra as imagens tanto na raiz do projeto quanto em figures/ ou results/figures/
-\graphicspath{{./}{figures/}{results/figures/}}
+% Relaxa limites de floats no IEEEtran para evitar paginas isoladas no fim
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.7}
+\renewcommand{\dblfloatpagefraction}{0.7}
+
+% Encontra as imagens tanto na raiz quanto em figures/, results/figures/ ou resultados/
+\graphicspath{{./}{figures/}{results/figures/}{resultados/}}
 
 \begin{document}
 
-\title{Paralelização em Múltiplos Níveis no llm.c: Da Computação Intra-Nó (OpenMP/CUDA) à Comunicação Multi-GPU com MPI-3 RMA}
+\title{Paralelização em Múltiplos Níveis no \texttt{llm.c}: Da Computação Intra-Nó (OpenMP/CUDA) à Comunicação Multi-GPU com MPI-3 RMA}
 
 \author{
     \IEEEauthorblockN{Stephanie Maria Braga, Eduarda Helena}
-    \IEEEauthorblockA{Departamento / Universidade Federal de São Carlos\\
+    \IEEEauthorblockA{Departamento de Computação (DC) --- Universidade Federal de São Carlos (UFSCar)\\
     São Carlos, São Paulo, Brasil\\
-    \{stebraga13@gmail.com, email2\}}
+    stebraga13@gmail.com, SUBSTITUIR\_EMAIL\_EDUARDA@estudante.ufscar.br}
 }
 
 \maketitle
 
 \begin{abstract}
-O treinamento de modelos de linguagem como o GPT-2 mobiliza toda a hierarquia de Programação Paralela e Distribuída (PPD): desde a paralelização da computação matricial dentro de um único nó até a sincronização distribuída de gradientes (\texttt{AllReduce}) entre múltiplas GPUs. Neste trabalho, apresentamos um estudo integrado em duas frentes sobre o repositório \texttt{karpathy/llm.c} (GPT-2 124M em C e CUDA puros). Na \textbf{Frente 1 (Paralelização Intra-Nó)}, analisamos arquiteturalmente a multiplicação de matrizes em CPU com OpenMP (\texttt{train\_gpt2.c}) --- destacando a decomposição de laços com \texttt{collapse(2)}, localidade de memória e eliminação de condições de corrida no \textit{backward pass} --- e em GPU com CUDA (\texttt{dev/cuda/matmul\_forward.cu} e \texttt{common.h}), contrastando quatro estratégias progressivas (kernel básico, \texttt{cuBLAS}, \texttt{cuBLASLt} fusionado e \textit{tiling} manual em memória compartilhada) além de reduções em \textit{warp}. Na \textbf{Frente 2 (Comunicação Multi-GPU)}, projetamos, implementamos e avaliamos em 2$\times$ NVIDIA Tesla T4 um backend próprio em \textbf{GPU-Direct MPI-3 RMA} integrado ao \texttt{llmc/zero.cuh}, comparando cinco modos (\texttt{HOST\_STAGED}, \texttt{MPI\_RMA} ativo com \texttt{fence}, \texttt{MPI\_RMA\_PASSIVE}, \texttt{NCCL} e \texttt{HYBRID}). Os experimentos multi-GPU confirmaram equivalência numérica exata (diferença máxima de \textit{loss} igual a \texttt{0,000000}), 4,49~GB/s de \textit{Bus Bandwidth} em tensores grandes (2,66$\times$ \texttt{HOST\_STAGED} e +10,6\% sobre o pico do \texttt{NCCL}), ganho de +20,4\% na vazão fim-a-fim (95,5\% do \texttt{NCCL}), eficiência paralela de 70,4\% e +17,2\% em eficiência energética (47,54~tokens/Joule), expondo ainda o gargalo remanescente da CPU no caminho de controle ($\alpha \approx 325\ \mu$s) em tensores pequenos.
+O treinamento de modelos de linguagem como o GPT-2 mobiliza toda a hierarquia de Programação Paralela e Distribuída (PPD): desde a paralelização da computação de camadas em um único nó até a sincronização distribuída de gradientes (\texttt{AllReduce}) entre múltiplas GPUs. Neste trabalho, apresentamos um estudo prático integrado em duas frentes sobre o repositório \texttt{karpathy/llm.c} (GPT-2 124M em C e CUDA puros). Na \textbf{Frente~1 (Paralelização Intra-Nó)}, paralelizamos do zero a função originalmente sequencial \texttt{layernorm\_forward()} de \texttt{train\_gpt2.c} em CPU com OpenMP (\texttt{collapse(2)} e \texttt{schedule(static)}) e em GPU com duas versões progressivas em CUDA --- da atribuição ingênua de 1 thread por token (V1) até 1 bloco de 128 threads por token com acessos coalescidos, memória compartilhada e redução paralela em árvore (V2) --- obtendo \textit{speedup} de 1,581$\times$ com 2 threads OpenMP e \textbf{28,12$\times$} na evolução CUDA V1$\rightarrow$V2 (0,3239~ms para 0,0115~ms em NVIDIA Tesla T4), com 15/15 validações numéricas aprovadas. Na \textbf{Frente~2 (Comunicação Multi-GPU)}, projetamos, implementamos e avaliamos em 2$\times$ NVIDIA Tesla T4 um backend próprio em \textbf{GPU-Direct MPI-3 RMA} integrado ao \texttt{llmc/zero.cuh}, comparando cinco modos (\texttt{HOST\_STAGED}, \texttt{MPI\_RMA} ativo com \texttt{fence}, \texttt{MPI\_RMA\_PASSIVE}, \texttt{NCCL} e \texttt{HYBRID}). Os experimentos multi-GPU confirmaram equivalência numérica exata (diferença máxima absoluta de \textit{loss} igual a \texttt{0,000000}), 4,49~GB/s de \textit{Bus Bandwidth} em tensores grandes (2,66$\times$ \texttt{HOST\_STAGED} e +10,6\% sobre o pico do \texttt{NCCL}), ganho de +20,4\% na vazão fim-a-fim (95,5\% do \texttt{NCCL}), eficiência paralela de 70,4\% e +17,2\% em eficiência energética (47,54~tokens/Joule), expondo ainda o gargalo remanescente da CPU no caminho de controle ($\alpha \approx 326\ \mu$s) em tensores pequenos.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Programação Paralela e Distribuída, OpenMP, CUDA, Tiling, GPU-Direct RMA, MPI-3, Ring AllReduce, \texttt{llm.c}.
+Programação Paralela e Distribuída, OpenMP, CUDA, LayerNorm, Redução em Árvore, GPU-Direct RMA, MPI-3, Ring AllReduce, \texttt{llm.c}.
 \end{IEEEkeywords}
 
 \section{Introdução}
 
-O treinamento de redes neurais baseadas na arquitetura Transformer, como a família GPT, tornou-se um estudo de caso emblemático em Programação Paralela e Distribuída (PPD). Mesmo em um modelo compacto como o GPT-2 de 124 milhões de parâmetros, uma única iteração envolve centenas de multiplicações de matrizes densas, normalizações e reduções, seguidas pela sincronização global dos gradientes entre aceleradores quando se adota \textbf{paralelismo de dados} (\textit{Data Parallelism} sob o modelo SPMD --- \textit{Single Program, Multiple Data}).
+O treinamento de redes neurais baseadas na arquitetura Transformer, como a família GPT, tornou-se um estudo de caso emblemático em Programação Paralela e Distribuída (PPD). Mesmo em um modelo compacto como o GPT-2 de 124 milhões de parâmetros, uma única iteração envolve centenas de operações densas de álgebra linear, normalizações (\textit{LayerNorm}) e reduções, seguidas pela sincronização global dos gradientes entre aceleradores quando se adota \textbf{paralelismo de dados} (\textit{Data Parallelism} sob o modelo SPMD --- \textit{Single Program, Multiple Data}).
 
-Na abordagem mais ingênua de sincronização multi-GPU --- denominada aqui \texttt{HOST\_STAGED} ---, cada GPU copia seus gradientes da VRAM para a memória RAM do hospedeiro (\textit{Device-to-Host}), a CPU executa a redução coletiva via MPI e devolve o resultado para a VRAM (\textit{Host-to-Device}). Esse trajeto duplo pelo barramento PCIe desperdiça largura de banda, introduz latência elevada e mantém os multiprocessadores da GPU ociosos esperando a CPU.
+Dentro de um único nó, alcançar alto desempenho depende diretamente de analisar dependências de dados, evitar condições de corrida e adequar a granularidade das tarefas à hierarquia de memória --- seja distribuindo iterações entre núcleos da CPU via OpenMP, seja organizando blocos de threads, acessos coalescidos e memória compartilhada (\texttt{\_\_shared\_\_}) na GPU via CUDA. Já ao escalar para múltiplas GPUs, o gargalo desloca-se para a comunicação entre dispositivos: na abordagem ingênua \texttt{HOST\_STAGED}, cada GPU copia seus gradientes da VRAM para a RAM do hospedeiro (\textit{Device-to-Host}), a CPU reduz os dados via MPI e devolve o resultado para a VRAM (\textit{Host-to-Device}), saturando o barramento PCIe e mantendo os multiprocessadores ociosos.
 
-Para eliminar a memória do host do caminho de dados, tecnologias de \textbf{GPUDirect} (P2P dentro do mesmo nó e RDMA entre nós) permitem transferências diretas entre VRAMs~\cite{nvidia_gpudirect}. Quando combinadas ao modelo \textbf{RMA} (\textit{Remote Memory Access}) do padrão \textbf{MPI-3}~\cite{mpiforum2021}, substituímos o modelo tradicional \textit{two-sided} (\texttt{MPI\_Send}/\texttt{MPI\_Recv}) por comunicação unilateral (\textit{one-sided}): cada processo expõe uma janela de memória (\texttt{MPI\_Win}) diretamente na VRAM e o processo vizinho escreve nela via \texttt{MPI\_Put}, controlando a consistência por épocas de sincronização ativas ou passivas.
+Para eliminar a memória do host do caminho de dados, tecnologias de \textbf{GPUDirect} (P2P dentro do mesmo nó e RDMA entre nós) permitem transferências diretas entre VRAMs~\cite{nvidia_gpudirect}. Quando combinadas ao modelo \textbf{RMA} (\textit{Remote Memory Access}) do padrão \textbf{MPI-3}~\cite{mpiforum2021}, substituímos o modelo tradicional \textit{two-sided} (\texttt{MPI\_Send}/\texttt{MPI\_Recv}) por comunicação unilateral (\textit{one-sided}): cada processo expõe uma janela de memória (\texttt{MPI\_Win}) diretamente na VRAM e o vizinho escreve nela via \texttt{MPI\_Put}, controlando a consistência por épocas de sincronização ativas ou passivas.
 
-A escolha do repositório \texttt{karpathy/llm.c}~\cite{karpathy2024} como laboratório prático de PPD deve-se à sua transparência: diferente de frameworks como PyTorch ou DeepSpeed~\cite{rajbhandari2020}, o \texttt{llm.c} expõe explicitamente toda a pilha paralela em poucos arquivos C e CUDA. Assim, estruturamos este artigo em duas frentes complementares que percorrem a anatomia completa de uma iteração de treino (\textit{forward}, \textit{loss}, \textit{backward} e atualização de pesos): (i) a análise estrutural da \textbf{paralelização intra-nó} na multiplicação de matrizes em CPU (OpenMP) e em 1 GPU (CUDA, memória compartilhada e reduções em \textit{warp}); e (ii) o projeto, implementação e avaliação experimental da \textbf{comunicação multi-GPU} via \textit{Ring AllReduce} em MPI-3 RMA GPU-Direct no cabeçalho \texttt{llmc/zero.cuh}.
+A escolha do repositório \texttt{karpathy/llm.c}~\cite{karpathy2024} como laboratório prático de PPD deve-se à sua transparência: diferente de frameworks como PyTorch ou DeepSpeed~\cite{rajbhandari2020}, o \texttt{llm.c} expõe explicitamente toda a pilha paralela em poucos arquivos C e CUDA. Estruturamos este artigo em duas frentes práticas complementares: (i) na \textbf{Frente~1 (Intra-Nó)}, optamos por paralelizar do zero a função \texttt{layernorm\_forward()} de \texttt{train\_gpt2.c} --- originalmente puramente sequencial na revisão analisada, ao contrário das multiplicações de matrizes que já continham diretivas OpenMP --- implementando e validando estratégias autorais em OpenMP~\cite{openmp_spec} e CUDA~\cite{nvidia_cuda_guide}; e (ii) na \textbf{Frente~2 (Multi-GPU)}, projetamos, implementamos e avaliamos experimentalmente um \textit{Ring AllReduce} próprio em MPI-3 RMA GPU-Direct integrado ao cabeçalho \texttt{llmc/zero.cuh}.
 
 \section{Fundamentação Teórica e Conceitos de Paralelização}
 
 \subsection{Decomposição de Dados (SPMD) e Sincronização no \texttt{llm.c}}
-No modelo SPMD com paralelismo de dados, $P$ processos MPI independentes (\texttt{mpirun -np P}) executam o mesmo programa, cada um vinculado a uma GPU dedicada e mantendo uma réplica idêntica dos pesos do modelo. O lote global de $D$ tokens é particionado igualmente entre as GPUs ($D/P$ tokens por réplica). Durante o \textit{forward} e o \textit{backward pass}, cada GPU calcula seus gradientes locais de forma completamente independente.
+No modelo SPMD com paralelismo de dados, $P$ processos MPI independentes (\texttt{mpirun -np P}) executam o mesmo programa, cada um vinculado a uma GPU dedicada e mantendo uma réplica idêntica dos pesos do modelo. O lote global de $D$ tokens é particionado igualmente entre as GPUs ($D/P$ tokens por réplica). Durante o \textit{forward} e o \textit{backward pass}, cada GPU calcula seus gradientes locais de forma independente.
 
 Ao término do \textit{backward}, ocorre uma dependência global de dados: para que todas as réplicas apliquem a mesma atualização no otimizador AdamW e não divirjam, é necessário calcular a média elemento a elemento de todos os \textbf{148 tensores de gradiente} do GPT-2 124M por iteração --- uma operação coletiva de \texttt{AllReduce} (média), ou \texttt{ReduceScatter} seguido de \texttt{AllGather} quando se utiliza particionamento ZeRO~\cite{rajbhandari2020}. No \texttt{llm.c} original, essa comunicação é delegada à biblioteca \textbf{NCCL} (\textit{NVIDIA Collective Communications Library}) em \texttt{llmc/zero.cuh}.
 
@@ -76,63 +84,68 @@ tornando o algoritmo ótimo em largura de banda~\cite{patarasuk2009}. No padrão
 \subsection{Modelos Analíticos de Desempenho e Lei de Amdahl}
 Para conectar os resultados experimentais à teoria de PPD, utilizamos três formulações:
 \begin{enumerate}
-    \item \textbf{Modelo $\alpha$-$\beta$:} o tempo de comunicação de $n$ bytes é modelado por $T(n) = \alpha + \beta n$, em que $\alpha$ representa a latência fixa de inicialização/sincronização e $\beta$ é o inverso da largura de banda assintótica.
+    \item \textbf{Modelo $\alpha$-$\beta$:} o tempo de comunicação de $n$ bytes é modelado por $T(n) = \alpha + \beta n$, em que $\alpha$ representa a latência fixa de inicialização/sincronização (dominante em mensagens pequenas) e $\beta$ é o inverso da largura de banda assintótica (extraído no regime limitado por banda).
     \item \textbf{Largura de Banda de Barramento (\textit{Bus Bandwidth}):} a partir da banda algorítmica $B_{\text{alg}} = S / t$, define-se:
     \begin{equation}
         B_{\text{bus}} = 2 \cdot \frac{P-1}{P} \cdot B_{\text{alg}}
     \end{equation}
     comparável diretamente ao teto unidirecional do PCIe Gen3 x16 (15,75~GB/s).
-    \item \textbf{Speedup, Eficiência e Lei de Amdahl:} com tempo serial $T_1$ em 1 GPU e tempo paralelo $T_p$ em $P$ GPUs, temos $S(p) = T_1 / T_p$ e $E(p) = S(p)/P$. A sobrecarga efetiva de comunicação e sincronismo em 2 GPUs é estimada por $T_{\text{comm,est}} = T_p - (T_1 / 2)$.
+    \item \textbf{Speedup, Eficiência e Lei de Amdahl:} com tempo serial $T_1$ e tempo paralelo $T_p$ com $P$ unidades, temos $S(p) = T_1 / T_p$ e $E(p) = S(p)/P$. Em 2 GPUs, a sobrecarga efetiva de comunicação e sincronismo é estimada por $T_{\text{comm,est}} = T_p - (T_1 / 2)$.
 \end{enumerate}
 
-\section{Paralelização Intra-Nó no \texttt{llm.c}}
+\section{Paralelização Intra-Nó no \texttt{llm.c} (Frente 1)}
 \label{sec:frente1}
 
-Antes de escalar o treinamento para múltiplas GPUs, o desempenho de cada iteração do GPT-2 é dominado pelas projeções lineares do Transformer, expressas como multiplicações de matrizes densas sobre tensores de entrada $(B \times T, C)$ e saída $(B \times T, OC)$, onde $B$ representa o tamanho do \textit{batch}, $T$ o comprimento da sequência, $C$ os canais de entrada e $OC$ os canais de saída. No \texttt{llm.c}, essa operação permite examinar diretamente dois paradigmas fundamentais de PPD em um único nó: memória compartilhada em CPU (OpenMP) e execução massivamente paralela SIMT em GPU (CUDA).
+Para explorar paralelismo autoral dentro de um único nó, inspecionamos o arquivo \texttt{train\_gpt2.c} do \texttt{llm.c} e selecionamos a função \texttt{layernorm\_forward()}, que na revisão obtida do repositório não possuía diretivas OpenMP (ao contrário das multiplicações de matrizes, já paralelizadas no código-base). O tensor de entrada possui dimensões $(B \times T \times C)$, onde cada token $row = b \cdot T + t$ ocupa um vetor contíguo de $C$ canais iniciado em $row \cdot C$. Para cada token, executam-se três estágios com dependências sequenciais internas: (1) cálculo da média $m = \frac{1}{C}\sum_{i=0}^{C-1} x_i$; (2) cálculo da variância $v = \frac{1}{C}\sum_{i=0}^{C-1} (x_i - m)^2$ e do desvio recíproco $s = 1/\sqrt{v + 10^{-5}}$; e (3) normalização afim $out_i = (x_i - m)\cdot s \cdot w_i + bias_i$, gravando ainda \texttt{mean[row]} e \texttt{rstd[row]} para o \textit{backward pass}.
 
-\subsection{CPU com OpenMP: Decomposição de Laços e Condições de Corrida}
-Na implementação em C puro (\texttt{train\_gpt2.c}), a função otimizada \texttt{matmul\_forward()} explora localidade espacial e temporal de memória ao reutilizar valores dos pesos carregados em cache/registradores ao longo de múltiplas posições consecutivas, combinada ao desenrolamento de laços (\textit{loop unrolling}). Esse arranjo reproduz o impacto clássico da ordem dos laços sobre a taxa de acertos de cache L1/L2 na multiplicação de matrizes.
+\subsection{Análise de Dependências e Estratégia OpenMP (CPU)}
+Embora exista dependência estrita de dados \textit{dentro} de cada token (a média precede a variância e ambas precedem a normalização), tokens distintos $(b, t)$ escrevem em regiões completamente disjuntas de \texttt{out}, \texttt{mean} e \texttt{rstd}, enquanto \texttt{inp}, \texttt{weight} e \texttt{bias} são somente leitura. Em contraste com o \textit{backward pass} --- no qual os gradientes \texttt{dweight} e \texttt{dbias} acumulam contribuições de múltiplos tokens e exigiriam particionamento cuidadoso ou reduções para evitar condições de corrida ---, o \textit{forward} permite paralelismo livre de \texttt{atomic}/\texttt{critical}.
 
-O ponto mais instrutivo sob a ótica de concorrência ocorre em \texttt{matmul\_backward()}, cujo cálculo dos gradientes é deliberadamente particionado em duas etapas independentes para eliminar \textbf{condições de corrida} (\textit{race conditions}) sem recorrer a regiões críticas ou operações atômicas:
+Duplicamos a função original como \texttt{layernorm\_omp()} e aplicamos sobre os laços externos a diretiva:
+\begin{center}
+\texttt{\#pragma omp parallel for collapse(2) schedule(static)}
+\end{center}
+A cláusula \texttt{collapse(2)} funde os laços $B$ e $T$ em um único espaço de $B \cdot T = 512$ iterações, ampliando o paralelismo disponível, enquanto \texttt{schedule(static)} distribui carga regular sem sobrecarga dinâmica. As variáveis locais \texttt{m}, \texttt{v} e \texttt{s} são privadas a cada thread e os laços internos sobre $C$ permanecem sequenciais, preservando integralmente a ordem das somas em ponto flutuante.
+
+\subsection{Evolução em GPU com CUDA: Granularidade, Coalescência e Redução em Árvore}
+Para estudar como a organização de threads e o uso da hierarquia de memória determinam o desempenho em GPU~\cite{nvidia_cuda_guide}, implementamos duas versões didáticas progressivas da \texttt{layernorm\_forward()} em CUDA, sintetizadas na Tabela~\ref{tab:fase1_estrategias}:
+
 \begin{itemize}
-    \item \textbf{Etapa 1 --- Gradiente da entrada (\texttt{dinp}):} distribui as posições de entrada $(b, t)$ entre as threads usando \texttt{\#pragma omp parallel for collapse(2)}. A cláusula \texttt{collapse(2)} funde os laços $B$ e $T$ em um único espaço de iteração ($B \cdot T$), ampliando o paralelismo disponível e o balanceamento de carga; cada thread escreve exclusivamente em seu bloco \texttt{dinp[b,t,:]}.
-    \item \textbf{Etapa 2 --- Gradientes dos pesos (\texttt{dweight}) e \textit{bias} (\texttt{dbias}):} como esses gradientes acumulam contribuições de todos os pares $(b, t)$, paralelizar os laços em $B$ ou $T$ causaria escritas concorrentes no mesmo endereço de memória. O código inverte o eixo de paralelização e distribui o laço externo sobre os canais de saída ($OC$), garantindo que cada thread atualize de forma exclusiva sua linha de \texttt{dweight} e seu elemento \texttt{dbias[o]}.
+    \item \textbf{CUDA V1 (\texttt{layernorm\_cuda\_v1.cu}) --- 1 thread por token:} substitui os laços externos $(b, t)$ pelo índice global \texttt{row = blockIdx.x * blockDim.x + threadIdx.x}. Com 128 threads por bloco e 512 tokens, apenas 4 blocos são lançados (subutilizando os 40 SMs da Tesla T4). Além disso, cada thread percorre sequencialmente os $C = 768$ canais: threads vizinhas acessam posições separadas por $768$ \textit{floats} (3.072~bytes), gerando acessos \textbf{não coalescidos} à memória global.
+    \item \textbf{CUDA V2 (\texttt{layernorm\_cuda\_v2.cu}) --- 1 bloco por token com redução em \texttt{\_\_shared\_\_}:} reorganiza a granularidade atribuindo 1 bloco de 128 threads a cada token (512 blocos no total, elevando drasticamente a ocupação dos SMs). Cada thread acumula somas parciais de $768 / 128 = 6$ canais com passo \texttt{blockDim.x} (\texttt{for (int i = tid; i < C; i += blockDim.x)}), fazendo threads adjacentes lerem endereços contíguos (\textbf{acesso coalescido}). As 128 somas parciais são gravadas em memória compartilhada (\texttt{\_\_shared\_\_ float parcial[128]}, totalizando 520~bytes/bloco com \texttt{media} e \texttt{desvio}) e combinadas por uma \textbf{redução paralela em árvore} de $\log_2(128) = 7$ etapas (\texttt{stride = 64, 32, ..., 1}) sincronizada por \texttt{\_\_syncthreads()} fora de desvios condicionais, repetida para média e variância antes da normalização paralela final.
 \end{itemize}
-
-\subsection{GPU com CUDA: Hierarquia de Memória, Fusão e Reduções}
-No lado de GPU, o arquivo \texttt{dev/cuda/matmul\_forward.cu} isola a operação $\text{saída} = \text{entrada} \cdot \text{pesos}^T + \text{bias}$ em quatro versões progressivas, sintetizadas na Tabela~\ref{tab:cuda_versoes}, evidenciando como o uso da hierarquia de memória determina o aproveitamento dos multiprocessadores (SMs).
 
 \begin{table}[htbp]
 \centering
-\caption{Estratégias de Paralelização CUDA em \texttt{dev/cuda/matmul\_forward.cu}}
-\label{tab:cuda_versoes}
+\caption{Estratégias Implementadas na Frente~1 (\texttt{layernorm\_forward})}
+\label{tab:fase1_estrategias}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{@{}clp{4.7cm}@{}}
+\begin{tabular}{@{}lp{5.7cm}@{}}
 \toprule
-\textbf{Ver.} & \textbf{Estratégia} & \textbf{Mecanismo e Conceitos de PPD} \\
+\textbf{Estratégia} & \textbf{Granularidade, Memória e Sincronização} \\
 \midrule
-V1 & Kernel básico & Grid e blocos 2D; cada thread calcula 1 elemento percorrendo $C$ na VRAM. Expõe mapeamento de índices, teste de limites e gargalo de memória global. \\
+OpenMP (CPU) & \texttt{collapse(2)} + \texttt{schedule(static)} em $(B, T)$; 512 tarefas independentes; variáveis locais privadas; sem \texttt{atomic}/\texttt{critical}. \\
 \addlinespace[2pt]
-V2 & \texttt{cuBLAS} (SGEMM) & Delega a GEMM à biblioteca otimizada; soma do \textit{bias} ocorre em kernel separado, impondo uma passagem adicional na memória global. \\
+CUDA V1 & 1 thread/token (4 blocos $\times$ 128 threads); sem barreira interna; acesso global com \textit{stride} de 3.072~bytes (não coalescido). \\
 \addlinespace[2pt]
-V3 & \texttt{cuBLASLt} fusionado & Incorpora o \textit{bias} no epílogo da GEMM (\textit{kernel fusion}, sem GELU no exemplo), eliminando tráfego extra à VRAM; permite avaliar alinhamento e precisão TF32. \\
-\addlinespace[2pt]
-V4 & Kernel manual com \textit{tiling} & Blocos fixos $16\times 16$ computam tiles de saída $128\times 128$ ($8\times 8$ acumuladores por thread em registradores), com buffers em \texttt{\_\_shared\_\_}, leitura vetorizada e \texttt{\_\_syncthreads()}. \\
+CUDA V2 & 1 bloco/token (512 blocos $\times$ 128 threads); leituras coalescidas (6 canais/thread); \texttt{\_\_shared\_\_} (520~B/bloco) + redução em árvore (7 etapas) com \texttt{\_\_syncthreads()}. \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Além da multiplicação de matrizes, o cabeçalho \texttt{dev/cuda/common.h} ilustra primitivas de comunicação intra-GPU via reduções em \textit{warp} (\texttt{warpReduceSum}) baseadas em instruções \textit{shuffle} (\texttt{\_\_shfl\_down\_sync}), que trocam valores diretamente entre registradores das 32 threads de um \textit{warp} sem passar pela memória compartilhada --- mecanismo essencial nas camadas de normalização (\texttt{LayerNorm}) e \texttt{Softmax}. Por fim, o orquestrador \texttt{train\_gpt2.cu} conecta esses módulos (\texttt{matmul.cuh}, \texttt{layernorm.cuh}, \texttt{attention.cuh} e \texttt{cuda\_utils.cuh}) sobre \textit{streams} CUDA e aciona a sincronização distribuída em \texttt{llmc/zero.cuh}, estabelecendo a ponte direta entre a otimização intra-nó e o gargalo de comunicação multi-GPU tratado na Seção~\ref{sec:frente2}.
-\section{Comunicação Multi-GPU com MPI-3 RMA}
+Otimizar as operações intra-nó (como \texttt{LayerNorm}, atenção e projeções lineares orquestradas em \texttt{train\_gpt2.cu}) reduz o tempo computacional local, mas não elimina a barreira de sincronização dos gradientes ao escalar para múltiplas GPUs --- problema atacado diretamente na Frente~2 (Seção~\ref{sec:frente2}).
+
+\section{Comunicação Multi-GPU com MPI-3 RMA (Frente 2)}
 \label{sec:frente2}
-Toda a nova camada de comunicação foi isolada no módulo \texttt{src/rma\_backend.cuh} e integrada ao \texttt{llmc/zero.cuh} por meio de apenas quatro pontos de alteração (inclusão do cabeçalho, inicialização/destruição da janela RMA e interceptação de \texttt{multi\_gpu\_async\_reduce\_gradient} quando \texttt{zero\_stage == 0}), preservando integralmente a matemática do GPT-2. A seleção do backend ocorre em tempo de execução via variável de ambiente \texttt{LLMC\_COMM\_BACKEND}.
+
+Toda a nova camada de comunicação distribuída foi isolada no módulo \texttt{src/rma\_backend.cuh} e integrada ao \texttt{llmc/zero.cuh} por meio de apenas quatro pontos de alteração (inclusão do cabeçalho, inicialização/destruição da janela RMA e interceptação de \texttt{multi\_gpu\_async\_reduce\_gradient} quando \texttt{zero\_stage == 0}), preservando integralmente a matemática do GPT-2. A seleção do backend ocorre em tempo de execução via variável de ambiente \texttt{LLMC\_COMM\_BACKEND}.
 
 \subsection{Os Cinco Modos de Comunicação Avaliados}
 \begin{itemize}
     \item \textbf{\texttt{HOST\_STAGED} (Piso de referência):} sincroniza a \textit{stream} CUDA, copia os gradientes da VRAM para buffer \textit{pinned} na RAM (\texttt{cudaMemcpyAsync} DtoH), executa \texttt{MPI\_Allreduce(MPI\_IN\_PLACE, ...)} na CPU, escala por $1/P$ e devolve o tensor à GPU (HtoD).
-    \item \textbf{\texttt{MPI\_RMA} (Ativo --- \texttt{MPI\_Win\_fence}):} implementação principal do \textit{Ring AllReduce} GPU-Direct. Pré-aloca uma janela persistente \texttt{MPI\_Win} de 80~MB diretamente na VRAM (\texttt{cudaMalloc}), transfere cada \textit{chunk} via \texttt{MPI\_Put} com \texttt{MPI\_Win\_fence} e dispara dois kernels CUDA próprios na VRAM: \texttt{rma\_add\_kernel} (256 threads/bloco, somando a fatia recebida em \texttt{d\_win\_buf} sobre \texttt{d\_buf}) e \texttt{rma\_scale\_kernel} (normalização final por $1/P$).
-    \item \textbf{\texttt{MPI\_RMA\_PASSIVE} (Passivo --- \texttt{Lock/Flush}):} executa o mesmo anel e os mesmos kernels CUDA, mas substitui o \texttt{MPI\_Win\_fence} por \texttt{MPI\_Barrier} + \texttt{MPI\_Put} + \texttt{MPI\_Win\_flush} + \texttt{MPI\_Barrier}.
+    \item \textbf{\texttt{MPI\_RMA} (Ativo --- \texttt{MPI\_Win\_fence}):} implementação principal do \textit{Ring AllReduce} GPU-Direct, genérica para qualquer $P \ge 2$ (com tratamento de resto \texttt{nelem \% P} e rota de \textit{fallback} para tensores com \texttt{nelem < P}). Pré-aloca uma janela persistente \texttt{MPI\_Win} de 80~MB diretamente na VRAM (\texttt{cudaMalloc}), transfere cada \textit{chunk} via \texttt{MPI\_Put} com \texttt{MPI\_Win\_fence} e dispara dois kernels CUDA próprios na VRAM: \texttt{rma\_add\_kernel} (256 threads/bloco, somando a fatia recebida em \texttt{d\_win\_buf} sobre \texttt{d\_buf}) e \texttt{rma\_scale\_kernel} (normalização final por $1/P$).
+    \item \textbf{\texttt{MPI\_RMA\_PASSIVE} (Passivo --- \texttt{Lock/Flush}):} executa o mesmo anel e os mesmos kernels CUDA, substituindo o \texttt{MPI\_Win\_fence} por \texttt{MPI\_Barrier} + \texttt{MPI\_Put} + \texttt{MPI\_Win\_flush} + \texttt{MPI\_Barrier} para impedir sobrescrita prematura no \textit{offset} zero da janela do vizinho.
     \item \textbf{\texttt{NCCL} (Teto de referência):} preserva a chamada nativa \texttt{ncclAllReduce(..., ncclAvg, ...)} agrupada em \texttt{ncclGroupStart()/End()}.
     \item \textbf{\texttt{HYBRID} (Roteador por limiar):} classifica cada um dos 148 tensores pelo limiar \texttt{LLMC\_RMA\_THRESHOLD} (padrão 64~KiB), despachando tensores menores ou iguais ao limiar via \texttt{MPI\_RMA} e maiores via \texttt{NCCL}.
 \end{itemize}
@@ -148,21 +161,57 @@ Quatro cuidados de engenharia paralela garantiram corretude (ausência de \texti
 
 \section{Metodologia Experimental}
 
-\subsection{Ambiente de Execução}
-Os experimentos foram executados em Kaggle Notebooks com \textbf{2$\times$ NVIDIA Tesla T4} (15.360~MiB VRAM cada, arquitetura Turing \texttt{sm\_75}, afinidade CPU 0--3, nó NUMA 0), interconectadas via \textbf{PCIe Gen3 x16} (pico teórico unidirecional de 15,75~GB/s). A topologia foi verificada via \texttt{nvidia-smi topo -m} como \texttt{PHB} (\textit{PCIe Host Bridge}) e o acesso P2P direto confirmado via \texttt{cudaDeviceCanAccessPeer(0, 1) = 1} e \textit{smoke test} dedicado (\texttt{test\_cuda\_rma.cu}) de \texttt{MPI\_Put} VRAM$\rightarrow$VRAM. A pilha de software compreendeu \textbf{CUDA 13.0} (\texttt{V13.0.88}), \textbf{OpenMPI 5.0.11} (CUDA-Aware com \texttt{mca:osc:ucx}), \textbf{UCX 1.22.0}, \textbf{NCCL 2.32.7.1} (instalados via \texttt{micromamba}) e \textbf{NVIDIA Nsight Systems} (\texttt{nsys}).
+\subsection{Ambiente e Protocolo da Frente 1 (Intra-Nó)}
+Os experimentos intra-nó foram conduzidos no Google Colab com CPU Intel Xeon @ 2,00~GHz (2 processadores lógicos, 1 núcleo físico reportado pela VM KVM), compilador GCC 13.3.0 (\texttt{-O2 -fopenmp}), GPU \textbf{NVIDIA Tesla T4} e NVCC 13.0.88. Utilizou-se o recorte $B = 4$, $T = 128$, $C = 768$ (512 tokens; 393.216 elementos) com entradas sintéticas determinísticas. Em CPU, cronometraram-se 30 repetições por configuração (sequencial e OpenMP com 1, 2 e 4 threads com \texttt{omp\_set\_dynamic(0)}). Em GPU, \texttt{benchmark\_cuda.cu} executou 5 rodadas alternando a ordem entre V1 e V2 (\texttt{(rodada + k) \% 2}), com 20 aquecimentos e 1.000 repetições por rodada medidas exclusivamente no tempo de kernel via \texttt{cudaEventRecord} (sem alocação/transferência HtoD/DtoH), reportando a mediana entre rodadas. Todas as implementações foram validadas elemento a elemento contra a função C original nos vetores \texttt{out}, \texttt{mean} e \texttt{rstd} sob tolerância $10^{-5} + 10^{-5}|a_i|$ (15 verificações).
 
-\subsection{Carga de Trabalho e Protocolo}
-Utilizamos o modelo GPT-2 124M (124.475.904 parâmetros, 474~MiB em \texttt{FP32}, pesos \texttt{gpt2\_124M.bin}) sobre o dataset \texttt{tinyshakespeare}, com micro-batch por GPU $B = 4$, sequência $T = 512$, lote global fixo $D = 4.096$ tokens (\texttt{grad\_accum\_steps=2} em 1 GPU e \texttt{grad\_accum\_steps=1} em 2 GPUs), 20 passos e \texttt{zero\_stage = 0} (148 chamadas \texttt{AllReduce}/passo; 2.960 no total). O protocolo dividiu-se em quatro etapas: (1) validação numérica de \textit{loss} em 20 passos; (2) microbenchmark isolado nos 9 tamanhos reais de tensores do GPT-2 (3~KiB a 147,2~MiB, 10 \textit{warmup} + 40 medições) com ajuste $\alpha$-$\beta$; (3) treino fim-a-fim reportando média, desvio padrão, P95, vazão, Speedup e Eficiência; e (4) telemetria \texttt{nvidia-smi} a cada 200~ms (uso GPU, VRAM, potência e \texttt{tokens/Joule}) + profiling no \texttt{nsys}.
-No escopo experimental deste artigo, a avaliação empírica concentra-se integralmente na Frente~2 (comunicação multi-GPU em 2$\times$ Tesla T4). Como etapa experimental complementar prevista para a Frente~1, define-se um protocolo simétrico de avaliação intra-nó --- sem antecipação de desempenho: (i) isolamento da multiplicação de matrizes em CPU variando o número de threads OpenMP (1, 2 e 4+) para medir tempo, \textit{speedup} e eficiência; e (ii) execução comparativa das quatro versões de \texttt{matmul\_forward.cu} sob mesma precisão e dimensões compatíveis (respeitando o bloco fixo $16\times 16$ da V4), com aquecimento prévio, medição por eventos CUDA, validação numérica frente à CPU e cálculo da vazão em $\text{GFLOP/s} \approx (2 \cdot B \cdot T \cdot C \cdot OC) / (t \cdot 10^9)$.
+\subsection{Ambiente e Protocolo da Frente 2 (Multi-GPU)}
+Os experimentos multi-GPU foram executados em Kaggle Notebooks com \textbf{2$\times$ NVIDIA Tesla T4} (15.360~MiB VRAM cada, arquitetura Turing \texttt{sm\_75}, afinidade CPU 0--3, nó NUMA 0), interconectadas via \textbf{PCIe Gen3 x16} (pico teórico unidirecional de 15,75~GB/s). A topologia foi verificada via \texttt{nvidia-smi topo -m} como \texttt{PHB} (\textit{PCIe Host Bridge}) e o acesso P2P direto confirmado via \texttt{cudaDeviceCanAccessPeer(0, 1) = 1} e \textit{smoke test} dedicado (\texttt{test\_cuda\_rma.cu}) de \texttt{MPI\_Put} VRAM$\rightarrow$VRAM. A pilha de software compreendeu \textbf{CUDA 13.0} (\texttt{V13.0.88}), \textbf{OpenMPI 5.0.11} (CUDA-Aware com \texttt{mca:osc:ucx}), \textbf{UCX 1.22.0}, \textbf{NCCL 2.32.7.1} (instalados via \texttt{micromamba}) e \textbf{NVIDIA Nsight Systems} (\texttt{nsys}).
+
+Utilizamos o modelo GPT-2 124M (124.475.904 parâmetros, 474~MiB em \texttt{FP32}, pesos \texttt{gpt2\_124M.bin}) sobre o dataset \texttt{tinyshakespeare}, com micro-batch por GPU $B = 4$, sequência $T = 512$, lote global fixo $D = 4.096$ tokens (\texttt{grad\_accum\_steps=2} em 1 GPU e \texttt{grad\_accum\_steps=1} em 2 GPUs), 20 passos e \texttt{zero\_stage = 0} (148 chamadas \texttt{AllReduce}/passo; 2.960 no total). O protocolo dividiu-se em quatro etapas: (1) validação numérica de \textit{loss} em 20 passos; (2) microbenchmark isolado nos 9 tamanhos reais de tensores do GPT-2 (3~KiB a 147,2~MiB, 10 \textit{warmup} + 40 medições) com ajuste em dois regimes ($\alpha$ no menor tensor de 3~KiB e regressão linear ordinária OLS de $\beta$ no regime limitado por banda $\ge 2$~MiB); (3) treino fim-a-fim reportando média, desvio padrão, P95, vazão, Speedup e Eficiência; e (4) telemetria \texttt{nvidia-smi} a cada 200~ms (uso GPU, VRAM, potência e \texttt{tokens/Joule}) + profiling no \texttt{nsys}.
 
 \section{Resultados e Discussão}
 
-\subsection{Verificação de Corretude Paralela}
+\subsection{Frente 1: OpenMP em CPU e Evolução CUDA V1$\rightarrow$V2 (\texttt{layernorm\_forward})}
+A Tabela~\ref{tab:fase1_resultados} consolida os tempos, \textit{speedups} e erros numéricos obtidos na Frente~1, e a Fig.~\ref{fig:comparacao_cuda} destaca o salto de desempenho entre CUDA V1 e V2.
+
+\begin{table}[htbp]
+\centering
+\caption{Resultados Experimentais da Frente~1 (\texttt{layernorm\_forward}, $B=4, T=128, C=768$)}
+\label{tab:fase1_resultados}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Implementação} & \textbf{Tempo (ms)} & \textbf{Speedup} & \textbf{Erro Máx. (\texttt{out})} \\
+\midrule
+C Original (Seq.) & 1,330000 & 1,000$\times$ (CPU) & Referência \\
+OpenMP (1 thread) & 1,360000 & 0,978$\times$ (CPU) & 0,0 \\
+\textbf{OpenMP (2 threads)} & \textbf{0,841000} & \textbf{1,581$\times$ (CPU)} & \textbf{0,0} \\
+OpenMP (4 threads) & 0,842000 & 1,580$\times$ (CPU) & 0,0 \\
+\midrule
+CUDA V1 (1 thread/token) & 0,323922 & 1,00$\times$ (GPU) & 0,0 \\
+\textbf{CUDA V2 (1 bloco/token)} & \textbf{0,011519} & \textbf{28,12$\times$ (GPU)} & \textbf{1,43$\times 10^{-6}$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.98\columnwidth]{comparacao_cuda.png}
+    \caption{Comparação do tempo mediano de kernel entre CUDA V1 (1 thread/token) e CUDA V2 (1 bloco/token com memória compartilhada e redução em árvore) em NVIDIA Tesla T4.}
+    \label{fig:comparacao_cuda}
+\end{figure}
+
+Em CPU, o uso de 1 thread OpenMP exibiu leve sobrecarga (0,978$\times$) frente ao código sequencial, enquanto 2 threads atingiram \textbf{1,581$\times$} de \textit{speedup} (redução de 36,77\% no tempo), compatível com o limite de 2 processadores lógicos (1 núcleo físico KVM) da VM. Com 4 threads (1,580$\times$), caracteriza-se \textit{oversubscription}, sem ganho adicional. Em GPU, a reestruturação de granularidade da V1 (0,323922~ms) para a V2 (0,011519~ms) reduziu o tempo mediano em \textbf{96,44\%} (\textbf{28,12$\times$} de \textit{speedup}), reflexo direto de elevar o paralelismo de 4 para 512 blocos, tornar os acessos à VRAM coalescidos e executar as reduções em memória compartilhada.
+
+Todas as 15 verificações de corretude foram aprovadas: OpenMP e CUDA V1 apresentaram erro exatamente zero por preservarem a ordem sequencial das somas nos canais, enquanto a CUDA V2 apresentou diferenças residuais esperadas pela não-associatividade em ponto flutuante na redução em árvore (\texttt{out}: $1{,}43 \times 10^{-6}$; \texttt{mean}: $2{,}83 \times 10^{-7}$; \texttt{rstd}: $9{,}54 \times 10^{-7}$). Como oportunidades claras de evolução identificadas no próprio código da V2, destacam-se substituir \texttt{\_\_syncthreads()} por primitivas de \textit{warp shuffle} (\texttt{\_\_shfl\_down\_sync}) quando \texttt{stride <= 16}, manter os 6 canais por thread em registradores para evitar 3 leituras repetidas da VRAM e parametrizar a memória compartilhada dinamicamente (\texttt{extern \_\_shared\_\_}).
+
+\subsection{Frente 2: Verificação de Corretude Paralela Multi-GPU}
 A Tabela~\ref{tab:corretude} e a Fig.~\ref{fig:corretude} registram a evolução da \textit{train loss} nos passos 1, 5, 10 e 20, além da \textit{validation loss} final. Em todas as 20 iterações medidas, os cinco backends coincidiram até a sexta casa decimal ($\max |\Delta| = 0{,}000000$), comprovando ausência de \textit{race conditions} no particionamento em anel, nas épocas MPI-3 RMA e nos kernels CUDA de redução.
 
 \begin{table*}[t]
 \centering
-\caption{Validação Numérica: Comparação da \textit{Loss} (GPT-2 124M, FP32, 2$\times$ Tesla T4)}
+\caption{Validação Numérica da Frente~2: Comparação da \textit{Loss} (GPT-2 124M, FP32, 2$\times$ Tesla T4)}
 \label{tab:corretude}
 \footnotesize
 \begin{tabular}{@{}crrrrrr@{}}
@@ -186,23 +235,23 @@ Validação & 3,964040 & 3,964040 & 3,964040 & 3,964040 & 3,964040 & 0,000000 \\
     \label{fig:corretude}
 \end{figure}
 
-\subsection{Microbenchmark: Latência \texorpdfstring{($\alpha$-$\beta$)}{(alpha-beta)} e \textit{Bus Bandwidth}}
-A Tabela~\ref{tab:microbench} consolida os parâmetros da regressão ponderada $T(n) = \alpha + \beta n$ e a largura de banda de pico alcançada frente ao limite físico do PCIe Gen3 x16 (15,75~GB/s), detalhados nas Figs.~\ref{fig:latencia} e~\ref{fig:busbw}.
+\subsection{Frente 2: Microbenchmark \texorpdfstring{($\alpha$-$\beta$)}{(alpha-beta)} e \textit{Bus Bandwidth}}
+A Tabela~\ref{tab:microbench} consolida a latência medida no menor tensor ($\alpha$ em 3~KiB), a inclinação $\beta$ e a banda assintótica ($1/\beta$) ajustadas por OLS no regime limitado por largura de banda ($\ge 2$~MiB, com $R^2 > 0{,}999$ em todos os modos e $R^2 = 1{,}000$ nos modos GPU-Direct), juntamente com o pico de \textit{Bus Bandwidth} alcançado frente ao teto do PCIe Gen3 x16 (15,75~GB/s), detalhados nas Figs.~\ref{fig:latencia} e~\ref{fig:busbw}.
 
 \begin{table*}[t]
 \centering
-\caption{Parâmetros do Modelo $\alpha$-$\beta$ e Pico de \textit{Bus Bandwidth} no Microbenchmark (2$\times$ Tesla T4)}
+\caption{Parâmetros do Modelo $\alpha$-$\beta$ (Regime $\ge 2$~MiB) e Pico de \textit{Bus Bandwidth} no Microbenchmark (2$\times$ Tesla T4)}
 \label{tab:microbench}
 \footnotesize
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
-\textbf{Backend} & \textbf{$\alpha$ ($\mu$s)} & \textbf{$\beta$ (ns/Byte)} & \textbf{Banda Assintótica (GB/s)} & \textbf{Pico BusBW (GB/s)} & \textbf{\% do Pico PCIe} \\
+\textbf{Backend} & \textbf{$\alpha_{3\text{KiB}}$ ($\mu$s)} & \textbf{$\beta$ (ns/Byte)} & \textbf{Banda Assintótica (GB/s)} & \textbf{Pico BusBW (GB/s)} & \textbf{\% do Pico PCIe} \\
 \midrule
-\texttt{HOST\_STAGED}     &  44,10 & 0,8776 &  1,14 & 1,69 & 10,7\% \\
-\textbf{\texttt{MPI\_RMA} (Fence)} & \textbf{324,89} & \textbf{0,1600} & \textbf{6,25} & \textbf{4,49} & \textbf{28,5\%} \\
-\texttt{MPI\_RMA\_PASSIVE} & 324,31 & 0,0719 & 13,90 & 4,48 & 28,5\% \\
-\texttt{NCCL}             &  43,54 & 0,4631 &  2,16 & 4,06 & 25,8\% \\
-\texttt{HYBRID}           & 320,84 & 0,2450 &  4,08 & 4,06 & 25,8\% \\
+\texttt{HOST\_STAGED}     &  45,24 & 0,9691 & 1,03 & 1,69 & 10,7\% \\
+\textbf{\texttt{MPI\_RMA} (Fence)} & \textbf{325,94} & \textbf{0,2207} & \textbf{4,53} & \textbf{4,49} & \textbf{28,5\%} \\
+\texttt{MPI\_RMA\_PASSIVE} & 325,73 & 0,2211 & 4,52 & 4,48 & 28,5\% \\
+\texttt{NCCL}             &  43,22 & 0,2463 & 4,06 & 4,06 & 25,8\% \\
+\texttt{HYBRID}           & 321,05 & 0,2461 & 4,06 & 4,06 & 25,8\% \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -221,11 +270,11 @@ A Tabela~\ref{tab:microbench} consolida os parâmetros da regressão ponderada $
     \label{fig:busbw}
 \end{figure}
 
-Os dados revelam um achado central: nos tensores grandes (projeções de atenção, MLP e \textit{embeddings}), o \texttt{HOST\_STAGED} ficou limitado a 1,69~GB/s (10,7\% do PCIe) pelas cópias \texttt{DtoH}/\texttt{HtoD} pela RAM. Já o \texttt{MPI\_RMA} atingiu \textbf{4,49~GB/s} (28,5\%) --- \textbf{2,66$\times$ mais banda} que o \texttt{HOST\_STAGED}, superando inclusive o pico do próprio \texttt{NCCL} (4,06~GB/s, +10,6\%) na topologia \texttt{PHB}.
+Os dados revelam um achado central: nos tensores grandes (projeções de atenção, MLP e \textit{embeddings}), o \texttt{HOST\_STAGED} atingiu pico de apenas 1,69~GB/s (em 9~MiB) e degradou de forma não linear para 1,05~GB/s no tensor de 147,2~MiB (banda assintótica de 1,03~GB/s) devido à contenção de memória do host e às cópias duplas \texttt{DtoH}/\texttt{HtoD}. Já o \texttt{MPI\_RMA} atingiu \textbf{4,49~GB/s} de pico (banda assintótica de 4,53~GB/s, 28,5\% do PCIe) --- \textbf{2,66$\times$ mais banda} que o \texttt{HOST\_STAGED}, superando inclusive o pico do próprio \texttt{NCCL} (4,06~GB/s, +10,6\%) na topologia \texttt{PHB}.
 
-Por outro lado, nos tensores pequenos (3--12~KiB), o \texttt{MPI\_RMA} pagou latência fixa elevada (\textbf{324,89~$\mu$s} vs.\ \textbf{43,54~$\mu$s} do \texttt{NCCL}) porque, embora a CPU tenha sido removida do caminho de dados (\textit{data path}), ela permanece no caminho de controle (\textit{control path}) coordenando \texttt{cudaStreamSynchronize}, \texttt{MPI\_Win\_fence} e os kernels auxiliares. Isso explica por que o \texttt{HYBRID} (que enviou tensores $\le 64$~KiB via RMA) ficou atrás do esperado: nessa topologia \texttt{PHB}, o ponto de cruzamento ótimo é inverso (\texttt{NCCL} agrupado em tensores pequenos e \texttt{MPI\_RMA} em megabytes).
+Por outro lado, nos tensores pequenos (3--12~KiB), o \texttt{MPI\_RMA} pagou latência fixa elevada (\textbf{325,94~$\mu$s} vs.\ \textbf{43,22~$\mu$s} do \texttt{NCCL}) porque, embora a CPU tenha sido removida do caminho de dados (\textit{data path}), ela permanece no caminho de controle (\textit{control path}) coordenando \texttt{cudaStreamSynchronize}, \texttt{MPI\_Win\_fence} e os kernels auxiliares. Isso explica por que o \texttt{HYBRID} (que enviou tensores $\le 64$~KiB via RMA) ficou atrás do esperado: nessa topologia \texttt{PHB}, o ponto de cruzamento ótimo é inverso (\texttt{NCCL} agrupado em tensores pequenos e \texttt{MPI\_RMA} em megabytes).
 
-\subsection{Desempenho Fim-a-Fim, Escalabilidade e \textit{Jitter}}
+\subsection{Frente 2: Desempenho Fim-a-Fim, Escalabilidade e \textit{Jitter}}
 A Tabela~\ref{tab:treino} e as Figs.~\ref{fig:throughput} e~\ref{fig:jitter} apresentam o desempenho no treinamento completo do GPT-2 124M. Substituir o \texttt{HOST\_STAGED} pelo nosso \texttt{MPI\_RMA} (Ativo) reduziu o tempo por iteração em 139,40~ms ($-16{,}5\%$), elevou a vazão em \textbf{+20,4\%} (5.880,1 vs.\ 4.882,8~tokens/s) e aumentou a eficiência paralela de 58,7\% para \textbf{70,4\%}, alcançando \textbf{95,5\% da vazão do NCCL nativo}.
 
 \begin{table*}[t]
@@ -261,7 +310,7 @@ A Tabela~\ref{tab:treino} e as Figs.~\ref{fig:throughput} e~\ref{fig:jitter} apr
     \label{fig:jitter}
 \end{figure}
 
-O modo \texttt{MPI\_RMA\_PASSIVE} foi 66,16~ms mais lento (770,52~ms) e apresentou maior \textit{jitter} (DP de 14,08~ms; P95 de 793,36~ms) devido às duas \texttt{MPI\_Barrier} somadas ao \texttt{MPI\_Win\_flush} por passo do anel. Já o \texttt{NCCL} manteve a liderança (664,92~ms; DP de 2,28~ms) ao agrupar as 148 reduções em \texttt{ncclGroupStart/End} sem pagar a latência fixa do RMA nos 98 tensores pequenos por passo.
+O modo \texttt{MPI\_RMA\_PASSIVE} foi 66,16~ms mais lento (770,52~ms) e apresentou maior \textit{jitter} (DP de 14,08~ms; P95 de 793,36~ms) devido às duas \texttt{MPI\_Barrier} globais somadas ao \texttt{MPI\_Win\_flush} por passo do anel --- evidenciando que sincronismo passivo sobre \textit{buffer} único exige \textit{double-buffering} e sinalização ponto-a-ponto para explorar assincronia real. Já o \texttt{NCCL} manteve a liderança (664,92~ms; DP de 2,28~ms) ao agrupar as 148 reduções em \texttt{ncclGroupStart/End} sem pagar a latência fixa do RMA nos 98 tensores pequenos por passo.
 
 \subsection{Sobrecarga Paralela, Telemetria e Eficiência Energética}
 Tomando o tempo ideal de computação em 2 GPUs ($T_1 / 2 = 495{,}54$~ms), a Tabela~\ref{tab:telemetria} e as Figs.~\ref{fig:gpu_util} e~\ref{fig:energia} relacionam a sobrecarga estimada de comunicação/sincronismo ($T_p - 495{,}54$~ms) à telemetria coletada via \texttt{nvidia-smi}. Reduzir a fração de sobrecarga de \textbf{41,3\%} (\texttt{HOST\_STAGED}) para \textbf{29,6\%} (\texttt{MPI\_RMA}) elevou o uso médio das duas Tesla T4 de 67,5\% para \textbf{76,9\%} (+9,4~p.p.) e aumentou a eficiência energética em \textbf{+17,2\%} (40,56 para 47,54~tokens/Joule), pagando exatamente os \textbf{+80~MB} de VRAM da janela persistente \texttt{MPI\_Win}.
@@ -306,12 +355,20 @@ A inspeção no \textit{NVIDIA Nsight Systems} confirma o desaparecimento dos lo
 
 \section{Conclusão}
 
-Este trabalho apresentou uma visão integrada de Programação Paralela e Distribuída sobre o \texttt{karpathy/llm.c}, conectando a análise estrutural da paralelização intra-nó --- eliminação de condições de corrida em OpenMP, \textit{tiling} em memória compartilhada, fusão de kernels e reduções em \textit{warp} na GPU --- ao projeto, implementação e validação experimental de um algoritmo paralelo de \textit{Ring AllReduce} via \textbf{GPU-Direct MPI-3 RMA} em 2$\times$ NVIDIA Tesla T4. Os resultados comprovaram equivalência numérica exata (diferença de \textit{loss} 0,000000), banda de pico de \textbf{4,49~GB/s} (2,66$\times$ \texttt{HOST\_STAGED} e +10,6\% acima do pico do \texttt{NCCL} em tensores grandes), ganho de \textbf{+20,4\%} na vazão fim-a-fim (95,5\% do \texttt{NCCL}) e \textbf{+17,2\%} em eficiência energética. Sob a ótica de PPD, ficou claro que retirar a CPU do caminho de dados traz ganhos substanciais, mas competir em tensores pequenos exige também retirá-la do caminho de controle --- motivando como trabalhos futuros o roteador híbrido invertido (\texttt{NCCL} em pequenos + \texttt{MPI\_RMA} em grandes), comunicação iniciada diretamente pela GPU via \textbf{NVSHMEM}~\cite{nvidia_nvshmem} e avaliação em múltiplos nós com InfiniBand RDMA.
+Este trabalho apresentou uma investigação prática e autoral de Programação Paralela e Distribuída em múltiplos níveis sobre o \texttt{karpathy/llm.c}, executada integralmente sobre GPUs NVIDIA Tesla T4 com CUDA 13.0. Na \textbf{Frente~1 (Intra-Nó)}, paralelizar a função originalmente sequencial \texttt{layernorm\_forward()} demonstrou como decomposição livre de corridas em OpenMP (1,581$\times$ com 2 threads) e reorganização de granularidade, coalescência e redução em árvore em memória compartilhada na GPU (\textbf{28,12$\times$} da CUDA V1 para a V2) transformam o aproveitamento do hardware mantendo corretude numérica validada. Na \textbf{Frente~2 (Multi-GPU)}, o \textit{Ring AllReduce} próprio em \textbf{GPU-Direct MPI-3 RMA} obteve equivalência numérica exata (diferença de \textit{loss} 0,000000), banda de pico de \textbf{4,49~GB/s} (2,66$\times$ \texttt{HOST\_STAGED} e +10,6\% acima do pico do \texttt{NCCL} em tensores grandes), ganho de \textbf{+20,4\%} na vazão fim-a-fim (95,5\% do \texttt{NCCL}) e \textbf{+17,2\%} em eficiência energética. Como trabalhos futuros, destacam-se a introdução de \textit{warp shuffle} e cache em registradores no kernel \texttt{norm\_v2}, o roteador híbrido invertido (\texttt{NCCL} em tensores pequenos + \texttt{MPI\_RMA} em grandes), comunicação iniciada pela GPU via \textbf{NVSHMEM}~\cite{nvidia_nvshmem} e escalabilidade multi-nó com InfiniBand RDMA.
 
-\begin{thebibliography}{6}
+\FloatBarrier
+
+\begin{thebibliography}{8}
 
 \bibitem{karpathy2024}
 A.~Karpathy, ``llm.c: LLM training in simple, raw C/CUDA,'' GitHub Repository, 2024. [Online]. Disponível em: \url{https://github.com/karpathy/llm.c}
+
+\bibitem{openmp_spec}
+OpenMP Architecture Review Board, \textit{OpenMP Application Programming Interface, Version 5.2}, Nov.\ 2021. [Online]. Disponível em: \url{https://www.openmp.org/specifications/}
+
+\bibitem{nvidia_cuda_guide}
+NVIDIA Corporation, \textit{CUDA C++ Programming Guide}, NVIDIA Developer Documentation. [Online]. Disponível em: \url{https://docs.nvidia.com/cuda/cuda-c-programming-guide/}
 
 \bibitem{mpiforum2021}
 MPI Forum, \textit{MPI: A Message-Passing Interface Standard, Version 4.0}, Capítulo de One-Sided Communications (RMA), Jun.\ 2021.

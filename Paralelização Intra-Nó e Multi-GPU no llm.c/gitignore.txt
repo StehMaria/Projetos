@@ -1,0 +1,20 @@
+# Binarios compilados (Fase 1 e Fase 2)
+ambiente-kaggle-fase-2/benchmarks/microbench_rma
+ambiente-kaggle-fase-2/benchmarks/test_cuda_rma
+ambiente-fase-1/**/fase1
+ambiente-fase-1/**/fase1_cuda
+ambiente-fase-1/**/layernorm_cuda_v2
+ambiente-fase-1/**/benchmark_cuda
+*.o
+*.so
+*.out
+
+# Traces pesados do NVIDIA Nsight Systems
+*.nsys-rep
+*.sqlite
+*.qdstrm
+
+# Repositorio externo clonado em tempo de execucao
+llm.c/
+__pycache__/
+.ipynb_checkpoints/
