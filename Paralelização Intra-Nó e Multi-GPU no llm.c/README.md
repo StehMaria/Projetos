@@ -97,8 +97,8 @@ Paralelização Intra-Nó e Multi-GPU no llm.c/
 * **Ganho sobre `HOST_STAGED`:** `MPI_RMA` reduziu o tempo por passo em **16,52%**, aumentou a vazão em **+20,42%** (atingindo **95,5%** do NCCL), elevou o uso médio das GPUs de `67,5%` para `76,9%` e aumentou a eficiência energética em **+17,21%** (`40,56` → `47,54 tok/J`).
 * **Microbenchmark ($\alpha$-$\beta$):** nos tensores grandes (até 147,2 MiB), `MPI_RMA` atingiu **4,49 GB/s** de *Bus Bandwidth* (`2,66×` o `HOST_STAGED` e acima dos `4,06 GB/s` do `NCCL` em `PHB`). Nos tensores pequenos (3–12 KiB), a latência fixa do *control path* na CPU (`325,94 µs` vs. `43,22 µs` do `NCCL`) explicou o comportamento do modo `HYBRID`.
 
-![Throughput e Speedup Multi-GPU](ambiente-kaggle-fase-2/resultados/fig3_throughput_speedup.png)
-![Bus Bandwidth por Tamanho de Tensor](ambiente-kaggle-fase-2/resultados/fig2_busbw.png)
+![Throughput e Speedup Multi-GPU](ambiente-kaggle-fase-2/resultados/figures/fig3_throughput_speedup.png)
+![Bus Bandwidth por Tamanho de Tensor](ambiente-kaggle-fase-2/resultados/figures/fig2_busbw.png)
 
 ---
 
